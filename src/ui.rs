@@ -16,6 +16,8 @@ pub struct UiHandles {
     pub step_btn: HtmlButtonElement,
     pub speed: HtmlInputElement,
     pub speed_label: HtmlDivElement,
+    pub size: HtmlInputElement,
+    pub size_label: HtmlDivElement,
     pub pn: HtmlInputElement,
     pub trails: HtmlInputElement,
     pub grid: HtmlInputElement,
@@ -76,6 +78,22 @@ pub fn build_ui(document: &Document) -> Result<UiHandles, JsValue> {
     srow.append_child(&speed)?;
     srow.append_child(&speed_label)?;
     root.append_child(&srow)?;
+
+    // body size slider (multiplier on display radius, 0.5x .. 12x)
+    let zrow = mk("div")?;
+    zrow.set_class_name("btnrow");
+    let zlabel = mk("span")?;
+    zlabel.set_text_content(Some("size"));
+    let size: HtmlInputElement = mk("input")?.dyn_into()?;
+    size.set_attribute("type", "range")?;
+    size.set_attribute("min", "5")?;
+    size.set_attribute("max", "120")?;
+    size.set_value("30");
+    let size_label: HtmlDivElement = mk("div")?.dyn_into()?;
+    zrow.append_child(&zlabel)?;
+    zrow.append_child(&size)?;
+    zrow.append_child(&size_label)?;
+    root.append_child(&zrow)?;
 
     // checkboxes
     let crow = mk("div")?;
@@ -141,6 +159,8 @@ pub fn build_ui(document: &Document) -> Result<UiHandles, JsValue> {
         step_btn,
         speed,
         speed_label,
+        size,
+        size_label,
         pn,
         trails,
         grid,

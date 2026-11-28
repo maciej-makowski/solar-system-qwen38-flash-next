@@ -83,8 +83,8 @@ in float v_age;
 uniform vec3 u_color;
 out vec4 fragColor;
 void main() {
-    float fade = pow(1.0 - v_age, 2.5);
-    fragColor = vec4(u_color * fade * 1.6, 1.0);
+    float fade = pow(1.0 - v_age, 1.4);
+    fragColor = vec4(u_color * fade * 2.2, 1.0);
 }
 "#;
 
@@ -493,6 +493,8 @@ impl Renderer {
         trail_data: &[f32],
         trail_draws: &[(i32, [f32; 3])],
         show_grid: bool,
+        trail_width_px: f32,
+        body_min_px: f32,
     ) -> Result<(), String> {
         let gl = &self.gl;
         let view = cam.view();
@@ -540,7 +542,7 @@ impl Renderer {
             if let Some(l) = self.trail.loc(gl, "u_res") {
                 gl.uniform2f(Some(&l), scene.width as f32, scene.height as f32);
             }
-            self.set_f32(&self.trail, "u_width", 2.0);
+            self.set_f32(&self.trail, "u_width", trail_width_px);
             gl.bind_vertex_array(Some(&self.trail_vao));
             gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&self.trail_vbo));
             gl.buffer_data_with_u8_array(
@@ -554,7 +556,8 @@ impl Renderer {
                     continue;
                 }
                 self.set_vec3(&self.trail, "u_color", color);
-                gl.draw_arrays(WebGl2RenderingContext::LINE_STRIP, first, count);
+                // vertices come in side=-1/+1 pairs: a proper ribbon needs TRIANGLE_STRIP
+                gl.draw_arrays(WebGl2RenderingContext::TRIANGLE_STRIP, first, count);
                 first += count;
             }
         }
@@ -563,7 +566,7 @@ impl Renderer {
         gl.use_program(Some(&self.body.program));
         self.set_mat4(&self.body, "u_view", &view);
         self.set_mat4(&self.body, "u_proj", &proj);
-        self.set_f32(&self.body, "u_min_px", 2.5);
+        self.set_f32(&self.body, "u_min_px", body_min_px);
         self.set_f32(&self.body, "u_focal", focal as f32);
         self.set_f32(&self.body, "u_res_y", scene.height as f32);
         gl.bind_vertex_array(Some(&self.corner_vao));

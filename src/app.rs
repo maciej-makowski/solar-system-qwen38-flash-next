@@ -54,6 +54,7 @@ pub struct Sim {
     labels: Vec<HtmlDivElement>,
     running: bool,
     days_per_sec: f64,
+    size_scale: f64,
     e0: f64,
     follow: Option<usize>,
     selected: Option<usize>,
@@ -95,11 +96,12 @@ impl Sim {
         }
     }
 
-    fn display_body(i: &Body) -> (Vec3, [f32; 3], f64, f64) {
-        // display radius: physical scaling with mass^0.35, floor handled in shader
-        let r = 0.004_65 * i.m.max(1e-12).powf(0.35);
-        let glow = if i.m > 0.05 { 0.9 } else { 0.3 };
-        (i.p, i.color, r, glow)
+    fn display_body(b: &Body, scale: f64) -> (Vec3, [f32; 3], f64, f64) {
+        // display radius: physical mass^0.35 scaling times user size multiplier;
+        // shader additionally clamps to a minimum on-screen pixel radius
+        let r = 0.004_65 * b.m.max(1e-12).powf(0.35) * scale;
+        let glow = if b.m > 0.05 { 0.9 } else { 0.45 };
+        (b.p, b.color, r, glow)
     }
 
     fn pick(&self, aspect: f64, sx: f64, sy: f64) -> Option<usize> {
@@ -151,12 +153,13 @@ fn rebuild_table(sim_rc: &Rc<RefCell<Sim>>, ui_rc: &Rc<UiHandles>) {
     while let Some(c) = tbody.first_child() {
         tbody.remove_child(&c).ok();
     }
-    // drop old labels
+    // drop old labels (they live in document.body, not on document itself)
     {
         let s = sim_rc.borrow();
-        let body_el = window().document().unwrap();
-        for l in &s.labels {
-            body_el.remove_child(l).ok();
+        if let Some(body_el) = window().document().and_then(|d| d.body()) {
+            for l in &s.labels {
+                body_el.remove_child(l).ok();
+            }
         }
     }
     sim_rc.borrow_mut().labels.clear();
@@ -346,7 +349,7 @@ fn frame(
     let aspect = w.max(1) as f64 / h.max(1) as f64;
 
     // gather render data
-    let bodies: Vec<_> = s.sys.bodies.iter().map(Sim::display_body).collect();
+    let bodies: Vec<_> = s.sys.bodies.iter().map(|b| Sim::display_body(b, s.size_scale)).collect();
 
     let mut trail_data: Vec<f32> = Vec::new();
     let mut trail_draws: Vec<(i32, [f32; 3])> = Vec::new();
@@ -385,6 +388,8 @@ fn frame(
         &trail_data,
         &trail_draws,
         ui.grid.checked(),
+        (2.5 * dpr as f64) as f32,
+        (2.5 * s.size_scale * dpr as f64) as f32,
     )?;
 
     // labels
@@ -452,6 +457,7 @@ pub fn run() -> Result<(), JsValue> {
         labels: Vec::new(),
         running: true,
         days_per_sec: speed_from_slider(450.0),
+        size_scale: 3.0,
         e0: 0.0,
         follow: None,
         selected: None,
@@ -471,6 +477,7 @@ pub fn run() -> Result<(), JsValue> {
         "{:.1} days/s",
         sim_rc.borrow().days_per_sec
     )));
+    ui_rc.size_label.set_text_content(Some("3.0×"));
 
     // ---- canvas interaction
     {
@@ -525,7 +532,14 @@ pub fn run() -> Result<(), JsValue> {
         let cb = Closure::wrap(Box::new(move |e: WheelEvent| {
             e.prevent_default();
             let mut s = sim2.borrow_mut();
-            s.cam.zoom((1.0 + e.delta_y() as f64 * 0.001).exp());
+            // normalize line/page delta modes to pixels, then exponential zoom
+            let mut d = e.delta_y() as f64;
+            match e.delta_mode() {
+                1 => d *= 33.0,   // DOM_DELTA_LINE
+                2 => d *= 300.0,  // DOM_DELTA_PAGE
+                _ => {}
+            }
+            s.cam.zoom((d * 0.001).clamp(-1.5, 1.5).exp());
         }) as Box<dyn FnMut(WheelEvent)>);
         canvas.add_event_listener_with_callback("wheel", cb.as_ref().unchecked_ref())?;
         cb.forget();
@@ -594,6 +608,19 @@ pub fn run() -> Result<(), JsValue> {
             .add_event_listener_with_callback("change", cb.as_ref().unchecked_ref())?;
         cb.forget();
 
+        // body size slider: value/10 = display radius multiplier
+        let sim2 = Rc::clone(&sim_rc);
+        let ui2 = Rc::clone(&ui_rc);
+        let cb = Closure::wrap(Box::new(move || {
+            let sc = (ui2.size.value_as_number() / 10.0).max(0.5);
+            sim2.borrow_mut().size_scale = sc;
+            ui2.size_label.set_text_content(Some(&format!("{:.1}×", sc)));
+        }) as Box<dyn Fn()>);
+        ui_rc
+            .size
+            .add_event_listener_with_callback("input", cb.as_ref().unchecked_ref())?;
+        cb.forget();
+
         let sim2 = Rc::clone(&sim_rc);
         let ui2 = Rc::clone(&ui_rc);
         let cb = Closure::wrap(Box::new(move || {
@@ -631,7 +658,9 @@ pub fn run() -> Result<(), JsValue> {
                     s.sys.bodies.remove(i);
                     s.trails.remove(i);
                     let label = s.labels.remove(i);
-                    window().document().unwrap().remove_child(&label).ok();
+                    if let Some(body_el) = window().document().and_then(|d| d.body()) {
+                        body_el.remove_child(&label).ok();
+                    }
                     s.selected = None;
                     s.follow = None;
                     s.e0 = s.sys.energy();
