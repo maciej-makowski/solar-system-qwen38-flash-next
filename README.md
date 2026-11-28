@@ -1,5 +1,7 @@
 # solar-wasm
 
+**Live demo:** https://maciej-makowski.github.io/solar-system-qwen38-flash-next/
+
 A 3D N-body gravity simulator. All physics and rendering run in Rust compiled to WebAssembly; the browser gets raw WebGL2, no engine, no libraries. Physics uses real units (AU, days, solar masses), a symplectic velocity-Verlet integrator, optional 1PN relativistic correction, and initial conditions taken from published sources.
 
 The full derivation of every formula, constant, and preset is in [PHYSICS.md](PHYSICS.md).
@@ -7,7 +9,7 @@ The full derivation of every formula, constant, and preset is in [PHYSICS.md](PH
 ## Run it
 
 ```
-wasm-pack build --target web --release   # or use pkg/ as committed... (pkg is gitignored)
+wasm-pack build --target web --release   # pkg/ is committed, so this is only needed after src changes
 python3 -m http.server 8090
 # open http://localhost:8090/index.html
 ```

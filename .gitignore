@@ -1,3 +1,5 @@
 /target/
-/pkg/
+# pkg/ is committed on purpose: GitHub Pages serves the static build directly,
+# and Pages CI has no Rust toolchain. Rebuild with `wasm-pack build --target web --release`
+# and commit pkg/ after any src change.
 *.log
